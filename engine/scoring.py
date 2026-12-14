@@ -3,7 +3,7 @@
 from typing import Dict, List, Optional, Set
 import pandas as pd
 
-from engine.extractor import candidate_name, extract_pdf_text
+from engine.extractor import candidate_name, extract_pdf_text, extract_pdf_text_with_metadata
 from engine.matcher import match_skills
 from engine.nlp import TextSimilarityEngine
 from engine.experience import analyze_experience
@@ -81,7 +81,8 @@ def process_candidates(
             continue
         seen_filenames.add(filename)
 
-        text = extract_pdf_text(content)
+        meta = extract_pdf_text_with_metadata(content)
+        text = meta["text"]
         if not text:
             continue
 
@@ -113,6 +114,9 @@ def process_candidates(
             "Seniority": exp_data["seniority"],
             "Experience": exp_data["years"],
             "Detected Titles": exp_data["titles"],
+            "Extraction Method": meta["method"],
+            "Pages": meta["pages"],
+            "Char Count": meta["char_count"],
             "Resume Text": text
         })
 

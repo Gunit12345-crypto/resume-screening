@@ -290,6 +290,6 @@ python3 tests/test_engine.py
 
 ## 🛡️ Limitations & Ethical AI Statement
 
-- **Scanned Resumes**: Text extraction relies on PyMuPDF reading embedded digital text. Scanned, image-only PDFs require an upstream OCR engine (e.g. Tesseract).
+- **Scanned Resumes & OCR Fallback**: Text extraction utilizes a hybrid dual-pipeline: native PyMuPDF for digital text, with an automatic Tesseract OCR fallback (200 DPI rasterization via Pillow + pytesseract) when scanned or raster-only PDFs are detected.
 - **Stylistic Variations**: Candidates who describe skills through alternative idioms without keywords may receive lower keyword scores; this is why TF-IDF contextual scoring is included to capture broader vocabulary.
 - **Human-in-the-Loop Requirement**: TalentLens is explicitly designed as a **screening assistant**, not an autonomous hiring agent. All hiring decisions must include human validation.

@@ -1,6 +1,13 @@
 """TalentLens Modular Screening Engine."""
 
-from engine.extractor import extract_pdf_text, candidate_name, extract_contact_info
+from engine.extractor import (
+    extract_pdf_text,
+    extract_pdf_text_with_metadata,
+    candidate_name,
+    extract_contact_info,
+    is_ocr_available,
+    get_ocr_engine_info,
+)
 from engine.matcher import suggest_skills, expand_aliases, match_skills, highlight_skills_in_text, SKILL_DICTIONARY
 from engine.nlp import TextSimilarityEngine, compute_tfidf_similarity
 from engine.experience import analyze_experience, extract_years_of_experience, extract_seniority_level
@@ -16,8 +23,11 @@ from engine.visualizer import (
 
 __all__ = [
     "extract_pdf_text",
+    "extract_pdf_text_with_metadata",
     "candidate_name",
     "extract_contact_info",
+    "is_ocr_available",
+    "get_ocr_engine_info",
     "suggest_skills",
     "expand_aliases",
     "match_skills",

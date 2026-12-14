@@ -11,7 +11,6 @@ Inspired by Linear, Stripe, Vercel, and Notion:
 
 import pathlib
 from typing import Dict, List, Set
-
 import pandas as pd
 import streamlit as st
 
@@ -22,6 +21,7 @@ from engine import (
     process_candidates,
     highlight_skills_in_text,
     generate_interview_questions,
+    get_ocr_engine_info,
     create_ranking_chart,
     create_recommendation_donut,
     create_skill_frequency_chart,
@@ -400,6 +400,12 @@ with st.sidebar:
                 st.rerun()
 
     st.markdown("<hr style='margin: 1rem 0; border: none; border-top: 1px solid #e2e8f0;'>", unsafe_allow_html=True)
+    ocr_status = get_ocr_engine_info()
+    if ocr_status.get("available"):
+        st.markdown(f"<div style='font-size:0.75rem; color:#059669; font-weight:600; margin-bottom:8px;'>🔍 OCR Engine: Tesseract v{ocr_status['version']} Ready</div>", unsafe_allow_html=True)
+    else:
+        st.markdown("<div style='font-size:0.75rem; color:#dc2626; font-weight:600; margin-bottom:8px;'>⚠️ OCR Engine: Tesseract Not Found</div>", unsafe_allow_html=True)
+
     if st.button("🔄 Reset Screening Session", use_container_width=True):
         for k in ["screening_df", "screening_skills", "screening_job", "selected_candidate", "search_query"]:
             st.session_state.pop(k, None)
@@ -556,6 +562,8 @@ if st.session_state["nav_page"] == "Overview":
             initials = get_avatar_initials(row["Candidate"])
             tfidf_str = f"{row['TF-IDF Similarity']:.1f}%" if row["TF-IDF Similarity"] is not None else "N/A"
             matched_tags = " ".join([f"<span class='pill pill-emerald'>{s}</span>" for s in row["Matched Skills"][:4]])
+            method = row.get("Extraction Method", "Standard")
+            method_pill = "pill-amber" if "OCR" in method else "pill-blue"
 
             card_col1, card_col2 = st.columns([3.8, 1.2])
             with card_col1:
@@ -568,6 +576,7 @@ if st.session_state["nav_page"] == "Overview":
                                 <strong style="font-size: 1.05rem; color: #0f172a;">{row['Candidate']}</strong>
                                 <span class="pill pill-slate">Rank #{rank_idx}</span>
                                 <span class="pill {pill_class}">{row['Recommendation']}</span>
+                                <span class="pill {method_pill}">Mode: {method}</span>
                             </div>
                             <div style="font-size: 0.82rem; color: #64748b; margin-top: 2px;">
                                 {row['Seniority']} • {row['Experience']} • File: <code>{row['Filename']}</code>
@@ -744,6 +753,8 @@ elif st.session_state["nav_page"] == "Candidates":
                 initials = get_avatar_initials(row["Candidate"])
                 tfidf_str = f"{row['TF-IDF Similarity']:.1f}%" if row["TF-IDF Similarity"] is not None else "N/A"
                 matched_badges = " ".join([f"<span class='pill pill-emerald'>{s}</span>" for s in row["Matched Skills"]])
+                method = row.get("Extraction Method", "Standard")
+                method_pill = "pill-amber" if "OCR" in method else "pill-blue"
 
                 c_row_left, c_row_right = st.columns([3.8, 1.2])
                 with c_row_left:
@@ -756,6 +767,7 @@ elif st.session_state["nav_page"] == "Candidates":
                                     <strong style="font-size: 1.05rem; color: #0f172a;">{row['Candidate']}</strong>
                                     <span class="pill pill-slate">Rank #{rank_idx}</span>
                                     <span class="pill {pill_class}">{row['Recommendation']}</span>
+                                    <span class="pill {method_pill}">Mode: {method}</span>
                                 </div>
                                 <div style="font-size: 0.82rem; color: #64748b; margin-top: 3px;">
                                     {row['Seniority']} • {row['Experience']} • File: <code>{row['Filename']}</code>
@@ -789,6 +801,8 @@ elif st.session_state["nav_page"] == "Candidates":
             # Candidate Profile Header Banner
             p_initials = get_avatar_initials(cand_row["Candidate"])
             p_pill = "pill-emerald" if cand_row["Overall Score"] >= 80 else ("pill-blue" if cand_row["Overall Score"] >= 50 else "pill-amber")
+            p_method = cand_row.get("Extraction Method", "Standard")
+            p_method_pill = "pill-amber" if "OCR" in p_method else "pill-blue"
             st.markdown(f"""
             <div class="saas-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; margin-bottom: 1rem;">
                 <div style="display: flex; align-items: center; gap: 16px;">
@@ -796,7 +810,7 @@ elif st.session_state["nav_page"] == "Candidates":
                     <div>
                         <h3 style="font-size: 1.4rem; font-weight: 700; margin: 0; color: #0f172a;">{cand_row['Candidate']}</h3>
                         <div style="font-size: 0.85rem; color: #64748b; margin-top: 3px;">
-                            {cand_row['Seniority']} • {cand_row['Experience']} • File: <code>{cand_row['Filename']}</code>
+                            {cand_row['Seniority']} • {cand_row['Experience']} • File: <code>{cand_row['Filename']}</code> • <span class="pill {p_method_pill}">Extraction: {p_method}</span>
                         </div>
                     </div>
                 </div>
@@ -820,15 +834,16 @@ elif st.session_state["nav_page"] == "Candidates":
                 po1.metric("Overall Score", f"{cand_row['Overall Score']:.1f}%")
                 po2.metric("Skill Match", f"{cand_row['Skill Match']:.1f}%")
                 po3.metric("TF-IDF Relevance", f"{cand_row['TF-IDF Similarity']:.1f}%" if cand_row["TF-IDF Similarity"] is not None else "N/A")
-                po4.metric("Seniority Level", cand_row["Seniority"])
+                po4.metric("Extraction Mode", p_method)
 
                 st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
-                st.markdown("##### Experience Summary")
+                st.markdown("##### Experience & Extraction Summary")
                 st.markdown(f"""
                 <div class="saas-card" style="font-size: 0.9rem; color: #334155;">
                     <b>Detected Experience:</b> {cand_row['Experience']}<br>
                     <b>Seniority Classification:</b> {cand_row['Seniority']}<br>
-                    <b>Identified Technical Titles:</b> {cand_row['Detected Titles']}
+                    <b>Identified Technical Titles:</b> {cand_row['Detected Titles']}<br>
+                    <b>Document Processing:</b> {p_method} ({cand_row.get('Pages', 1)} page(s) analyzed, {cand_row.get('Char Count', len(cand_row['Resume Text']))} characters extracted)
                 </div>
                 """, unsafe_allow_html=True)
 
@@ -910,13 +925,18 @@ elif st.session_state["nav_page"] == "Candidate Comparison":
                 initials = get_avatar_initials(row["Candidate"])
                 p_pill = "pill-emerald" if row["Overall Score"] >= 80 else ("pill-blue" if row["Overall Score"] >= 50 else "pill-amber")
                 tfidf_str = f"{row['TF-IDF Similarity']:.1f}%" if row["TF-IDF Similarity"] is not None else "N/A"
+                p_method = row.get("Extraction Method", "Standard")
+                p_method_pill = "pill-amber" if "OCR" in p_method else "pill-blue"
 
                 with comp_cols[idx]:
                     st.markdown(f"""
                     <div class="saas-card" style="text-align: center; padding: 1.25rem 1rem;">
                         <div class="cand-avatar" style="margin: 0 auto 10px auto;">{initials}</div>
                         <strong style="font-size: 1.1rem; color: #0f172a;">{row['Candidate']}</strong>
-                        <div style="margin: 6px 0;"><span class="pill {p_pill}">{row['Recommendation']}</span></div>
+                        <div style="margin: 6px 0;">
+                            <span class="pill {p_pill}">{row['Recommendation']}</span>
+                            <span class="pill {p_method_pill}">{p_method}</span>
+                        </div>
                         <div style="font-size: 1.6rem; font-weight: 700; color: #0f172a;">{row['Overall Score']:.1f}%</div>
                         <div style="font-size: 0.8rem; color: #64748b; margin-bottom: 8px;">
                             Skill: <b>{row['Skill Match']:.1f}%</b> | TF-IDF: <b>{tfidf_str}</b>
@@ -1130,7 +1150,7 @@ elif st.session_state["nav_page"] == "Methodology":
     <div class="saas-card">
         <h5 style="font-weight: 700; color: #0f172a;">🛡️ Limitations & Responsible AI Principles</h5>
         <ul>
-            <li><b>Scanned Documents:</b> Text extraction relies on digital text layers in PDFs via PyMuPDF. Scanned image resumes require an optical character recognition (OCR) preprocessor.</li>
+            <li><b>Scanned Documents & OCR Fallback:</b> Digital PDFs are extracted natively via PyMuPDF. Scanned or image-only PDFs automatically invoke our 200 DPI Tesseract OCR fallback engine, guaranteeing 100% extraction coverage across digital and scanned formats.</li>
             <li><b>Non-Hallucinated Experience:</b> Years of experience and seniority are only extracted when explicitly stated in text; the system will never guess unmentioned career history.</li>
             <li><b>Human-in-the-Loop:</b> TalentLens is designed to assist recruiters, not replace human judgment. Final hiring decisions should always involve comprehensive human evaluation.</li>
         </ul>

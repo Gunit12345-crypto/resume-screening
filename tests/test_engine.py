@@ -15,7 +15,14 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from engine.extractor import extract_pdf_text, candidate_name, extract_contact_info
+from engine.extractor import (
+    extract_pdf_text,
+    extract_pdf_text_with_metadata,
+    candidate_name,
+    extract_contact_info,
+    is_ocr_available,
+    get_ocr_engine_info,
+)
 from engine.matcher import suggest_skills, expand_aliases, match_skills, highlight_skills_in_text
 from engine.nlp import TextSimilarityEngine, compute_tfidf_similarity
 from engine.experience import analyze_experience, extract_years_of_experience, extract_seniority_level
@@ -202,6 +209,53 @@ def test_end_to_end_sample_resumes_processing():
     assert "Aarav Sharma" in csv_str
 
 
+def test_ocr_fallback_on_scanned_pdf():
+    """Verify that OCR fallback extracts text from scanned PDFs (abc.pdf) and integrates into screening."""
+    abc_path = pathlib.Path(__file__).parent.parent / "sample_resumes" / "abc.pdf"
+    if not abc_path.exists():
+        downloads_path = pathlib.Path("/Users/gunitbatra/Downloads/abc.pdf")
+        if downloads_path.exists():
+            abc_path = downloads_path
+
+    assert abc_path.exists(), "abc.pdf must exist for OCR regression test"
+    pdf_bytes = abc_path.read_bytes()
+
+    # Step 1: Verify extraction metadata and OCR trigger
+    meta = extract_pdf_text_with_metadata(pdf_bytes)
+    assert meta["method"] == "OCR", f"Expected OCR extraction method, got {meta['method']}"
+    assert meta["pages"] == 1, f"Expected 1 page, got {meta['pages']}"
+    assert meta["char_count"] > 500, f"Expected > 500 characters, got {meta['char_count']}"
+    assert "AARAV" in meta["text"].upper(), "Expected candidate name AARAV in OCR extracted text"
+
+    # Step 2: Verify candidate name heuristic
+    name = candidate_name(meta["text"])
+    assert "AARAV DESHMUKH" in name.upper(), f"Expected Aarav Deshmukh, got {name}"
+
+    # Step 3: Run full screening pipeline on abc.pdf
+    resumes = [{"name": "abc.pdf", "content": pdf_bytes}]
+    job_desc = "Chemical engineer with experience in process optimization, chemical safety, laboratory analysis, and communication."
+    required_skills = {"process optimization", "chemical safety", "analysis", "communication"}
+
+    df = process_candidates(
+        resumes=resumes,
+        job_description=job_desc,
+        required_skills=required_skills,
+        use_tfidf=True,
+        weight_skill=0.6,
+        weight_tfidf=0.4
+    )
+
+    assert not df.empty, "Screening dataframe must not be empty for abc.pdf"
+    row = df.iloc[0]
+    assert "AARAV DESHMUKH" in row["Candidate"].upper()
+    assert row["Extraction Method"] == "OCR"
+    assert row["Pages"] == 1
+    assert row["Char Count"] > 500
+    assert row["Overall Score"] > 0
+    assert row["Recommendation"] in ["Strong Match", "Good Match", "Needs Review"]
+    print(f"✓ OCR Regression Test passed: {row['Candidate']} processed via {row['Extraction Method']} (Score: {row['Overall Score']}%, {row['Recommendation']})")
+
+
 if __name__ == "__main__":
     test_empty_and_invalid_inputs()
     test_alias_expansion()
@@ -213,4 +267,5 @@ if __name__ == "__main__":
     test_resume_skill_highlighting()
     test_scoring_weights_and_recommendations()
     test_end_to_end_sample_resumes_processing()
-    print("All 10 automated test suites passed successfully!")
+    test_ocr_fallback_on_scanned_pdf()
+    print("All 11 automated test suites passed successfully!")
